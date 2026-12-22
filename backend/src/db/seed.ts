@@ -91,7 +91,7 @@ export async function seedCore(): Promise<SeedResult> {
       .values({
         username,
         fullName: env.SEED_ADMIN_NAME,
-        passwordHash: await hashPassword(env.SEED_ADMIN_PASSWORD ?? generatedPassword!),
+        passwordHash: await hashPassword(env.SEED_ADMIN_PASSWORD || generatedPassword!),
         mustChangePassword: true,
       })
       .$returningId();
