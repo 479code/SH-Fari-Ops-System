@@ -33,6 +33,17 @@ describe("authentication", () => {
     expect(me.body.data.username).toBe(user.username);
   });
 
+  test("signs in with the email address on file, case-insensitively", async () => {
+    const user = await makeUser({ roles: ["Management / ED"] });
+    const email = `${user.username}@example.com`;
+    await db.update(users).set({ email }).where(eq(users.id, user.id));
+    const res = await call("POST", "/auth/login", { body: { username: email.toUpperCase(), password: user.password } });
+    expect(res.status).toBe(200);
+    expect(res.body.data.username).toBe(user.username);
+    const wrong = await call("POST", "/auth/login", { body: { username: email, password: "wrong-password1" } });
+    expect(wrong.status).toBe(401);
+  });
+
   test("uses the same error for unknown users and wrong passwords", async () => {
     const user = await makeUser({ roles: ["Management / ED"] });
     const wrong = await call("POST", "/auth/login", { body: { username: user.username, password: "wrong-password1" } });

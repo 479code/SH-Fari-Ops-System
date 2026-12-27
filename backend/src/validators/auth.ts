@@ -7,7 +7,7 @@ export const passwordPolicy = z
   .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), "Password must contain both letters and numbers.");
 
 export const loginSchema = z.object({
-  username: z.string({ error: "Username is required." }).trim().toLowerCase().min(1, "Username is required.").max(60),
+  username: z.string({ error: "Username is required." }).trim().toLowerCase().min(1, "Username is required.").max(190),
   password: z.string({ error: "Password is required." }).min(1, "Password is required.").max(128),
 });
 

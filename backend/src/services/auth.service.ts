@@ -93,7 +93,8 @@ export async function login(
   const [user] = await db
     .select()
     .from(users)
-    .where(and(eq(users.username, username), isNull(users.deletedAt)))
+    // Accept either the username or the email address on file.
+    .where(and(username.includes("@") ? eq(users.email, username) : eq(users.username, username), isNull(users.deletedAt)))
     .limit(1);
 
   const invalid = () => new AppError("UNAUTHORIZED", "Invalid username or password.");
