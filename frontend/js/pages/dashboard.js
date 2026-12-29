@@ -13,11 +13,13 @@ import { api } from "../api/client.js";
 import { $, html, raw, setHtml } from "../core/dom.js";
 import { areaChart, bars } from "../core/charts.js";
 import { exceptionPill, openException } from "../core/exceptions.js";
-import { pumpsFor } from "../core/filters.js";
+import { pumpsFor, tanksFor } from "../core/filters.js";
 import { monthLabel, naira, number, pct, recentMonths } from "../core/format.js";
 import { navigate } from "../core/router.js";
 import { refreshBadges } from "../core/shell.js";
 import { can, currentMonth, defaultStationId, state, today } from "../core/state.js";
+import { modelFor } from "../core/station-models.js";
+import { mountStation3D, webglAvailable } from "../core/twin3d.js";
 import { bindHotspotClicks, loadTankMovement, loadTankStatus, mobileAssetsMarkup, pumpDetailModal, pumpHotspot, receiptDetailModal, receiptHotspot, renderOverflowInto, signedNumber, splitStationForIllustration, stationScene, tankDetailModal, tankHotspot, tankInteriorOverlay } from "../core/twin.js";
 import { fillTable, infoModal, tableError, tableLoading, toast, toastError } from "../core/ui.js";
 
@@ -40,6 +42,7 @@ let exceptionItems = [];
 let currentDsrDay = null;
 let currentReceipt = null;
 let currentTanksByProduct = new Map();
+let currentTanksById = new Map();
 let summaryMonth = null;
 
 /* ---------------------------------------------------------------- Network */
@@ -137,17 +140,54 @@ function renderSwitcher() {
 
 /* ------------------------------------------------------------------ Twin */
 
+let twin3d = null;
+
+function destroyTwin3d() {
+  twin3d?.destroy();
+  twin3d = null;
+}
+
 async function renderTwin(shownPumps, tanksByProduct, dsrDay, receipt) {
+  destroyTwin3d();
   const pumpReadings = dsrDay?.readings ?? [];
   const pumpBlocks = shownPumps.map((p, i) => pumpHotspot(p, i, pumpReadings.find((r) => r.pumpName === p.name)));
   const tankBlocks = ["PMS", "AGO"].map((code) => tankHotspot(code, tanksByProduct.get(code)));
   const tankGraphics = tankInteriorOverlay(tanksByProduct.get("PMS"), tanksByProduct.get("AGO"));
 
+  $("#twinCanvasWrap").classList.remove("is-3d");
   setHtml(
     $("#twinCanvas"),
     html`${stationScene("Illustrative station cutaway showing tanker receiving, fuel dispensers and underground tanks")}${tankGraphics}${receiptHotspot(receipt)}${pumpBlocks}${tankBlocks}`,
   );
   setHtml($("#twinMobileAssets"), mobileAssetsMarkup(shownPumps, tanksByProduct, pumpReadings, receipt));
+}
+
+/** The station's own 3D model, when it has one (see station-models.js).
+ * Falls back to the standard illustration if WebGL or the model fails. */
+function renderTwin3d(config, layout, tanksById, tanksByProduct, dsrDay, receipt, fallback) {
+  destroyTwin3d();
+  const pumpReadings = dsrDay?.readings ?? [];
+  $("#twinCanvasWrap").classList.add("is-3d");
+  setHtml($("#twinCanvas"), "");
+  twin3d = mountStation3D($("#twinCanvas"), {
+    config,
+    pumps: layout.shownPumps,
+    tanks: layout.shownTanks,
+    tankRows: tanksById,
+    readings: pumpReadings,
+    onError: fallback,
+  });
+  setHtml($("#twinMobileAssets"), mobileAssetsMarkup(layout.shownPumps, tanksByProduct, pumpReadings, receipt));
+}
+
+/** 3D layout: every pump gets a dispenser (up to the model's count) and
+ * every tank is drawn — no fixed 3-pump/2-tank limit. */
+function split3d(stationId, maxPumps = 8, maxTanks = 6) {
+  const pumps = pumpsFor(stationId);
+  const tanks = tanksFor(stationId)
+    .slice()
+    .sort((a, b) => a.productCode.localeCompare(b.productCode) || a.name.localeCompare(b.name));
+  return { shownPumps: pumps.slice(0, maxPumps), overflowPumps: pumps.slice(maxPumps), shownTanks: tanks.slice(0, maxTanks), overflowTanks: tanks.slice(maxTanks) };
 }
 
 function renderOverflow(overflowPumps, overflowTanks, tanksById, dsrDay) {
@@ -232,7 +272,10 @@ async function loadTwin() {
   $("#twinStationSub").textContent = `Station overview · ${station.code}`;
   renderSwitcher();
 
-  const { shownPumps, overflowPumps, shownTanks, overflowTanks } = splitStationForIllustration(stationId);
+  const modelConfig = webglAvailable() ? modelFor(station) : null;
+  const layout = modelConfig ? split3d(stationId) : splitStationForIllustration(stationId);
+  const { shownPumps, overflowPumps, shownTanks, overflowTanks } = layout;
+  const loadingFor = stationId;
   const allTanks = [...shownTanks, ...overflowTanks];
   const date = today();
 
@@ -252,8 +295,21 @@ async function loadTwin() {
       .catch(() => []),
   ]);
 
-  await renderTwin(shownPumps, tanksByProduct, dsrDay, receiptRows[0] ?? null);
+  if (loadingFor !== stationId) return; // switched station while loading
+  const receipt = receiptRows[0] ?? null;
+  if (modelConfig) {
+    const fallback = () => {
+      if (loadingFor !== stationId) return;
+      const flat = splitStationForIllustration(stationId);
+      renderTwin(flat.shownPumps, tanksByProduct, dsrDay, receipt);
+      renderOverflow(flat.overflowPumps, flat.overflowTanks, tanksById, dsrDay);
+    };
+    renderTwin3d(modelConfig, layout, tanksById, tanksByProduct, dsrDay, receipt, fallback);
+  } else {
+    await renderTwin(shownPumps, tanksByProduct, dsrDay, receipt);
+  }
   renderOverflow(overflowPumps, overflowTanks, tanksById, dsrDay);
+  currentTanksById = tanksById;
 
   currentDsrDay = dsrDay;
   currentReceipt = receiptRows[0] ?? null;
@@ -329,7 +385,7 @@ export default {
     $("#twinLedgerLink").addEventListener("click", () => navigate("stock", { stationId }));
 
     const hotspotHandlers = {
-      onTankClick: (code) => tankDetailModal(code, currentTanksByProduct.get(code), { onOpenLedger: () => navigate("stock", { stationId }) }),
+      onTankClick: (code, id) => tankDetailModal(code, (id && currentTanksById.get(id)) || currentTanksByProduct.get(code), { onOpenLedger: () => navigate("stock", { stationId }) }),
       onPumpClick: (id) => {
         const pump = pumpsFor(stationId).find((p) => p.id === id);
         if (!pump) return;

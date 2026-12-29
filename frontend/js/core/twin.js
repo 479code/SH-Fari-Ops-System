@@ -332,7 +332,7 @@ export function bindHotspotClicks(container, { onTankClick, onPumpClick, onRecei
   container.addEventListener("click", (e) => {
     const tankBtn = e.target.closest("[data-tank-code]");
     if (tankBtn) {
-      onTankClick?.(tankBtn.dataset.tankCode);
+      onTankClick?.(tankBtn.dataset.tankCode, tankBtn.dataset.tankId ? Number(tankBtn.dataset.tankId) : null);
       return;
     }
     const pumpBtn = e.target.closest("[data-pump-id]");

@@ -24,8 +24,9 @@ export const headers = secureHeaders({
     // The existing UI uses inline style attributes extensively.
     styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
     fontSrc: ["'self'", "https://fonts.gstatic.com"],
-    imgSrc: ["'self'", "data:"],
-    connectSrc: ["'self'"],
+    // blob: — the 3D twin (three.js GLTFLoader) unpacks textures embedded in .glb models as blob URLs.
+    imgSrc: ["'self'", "data:", "blob:"],
+    connectSrc: ["'self'", "blob:"],
     frameAncestors: ["'none'"],
     baseUri: ["'self'"],
     formAction: ["'self'"],

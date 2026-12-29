@@ -1366,3 +1366,28 @@ td.actions-cell .row-actions { flex-wrap: wrap; row-gap: 6px; min-width: 120px; 
   thead th:first-child, tbody td:first-child { padding-left: 16px; }
   thead th:last-child, tbody td:last-child { padding-right: 16px; }
 }
+
+/* 3D station twin (core/twin3d.js) --------------------------------------- */
+.station-canvas.is-3d { aspect-ratio: 16 / 9; }
+.station-canvas.is-3d #twinCanvas { position: absolute; inset: 0; }
+.twin3d { position: relative; width: 100%; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 30%, #f4f8fa 0%, #e3ebef 60%, #d9e1e4 100%); }
+.twin3d-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; cursor: grab; touch-action: none; }
+.twin3d-canvas:active { cursor: grabbing; }
+.twin3d-labels { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.twin3d-label { pointer-events: auto; white-space: nowrap; left: 0; top: 0; transform: translate(-50%, -100%); padding: 6px 9px; }
+.twin3d-label.below { transform: translate(-50%, 10px); }
+.twin3d-label:hover { transform: translate(-50%, calc(-100% - 3px)); }
+.twin3d-label.below:hover { transform: translate(-50%, 7px); }
+.twin3d-label .label-value { font-size: 14px; }
+.twin3d-label.tank { border-left: 3px solid #7a8a93; }
+.twin3d-label.tank.pms { border-left-color: #1f9e8f; }
+.twin3d-label.tank.ago { border-left-color: #c9952f; }
+.twin3d-label.tank.dpk { border-left-color: #5b7fd1; }
+.twin3d-label .reading-line { display: flex; gap: 10px; justify-content: space-between; font-size: 9.5px; color: var(--text-2); }
+.twin3d-label .variance-label { display: block; font-size: 9px; margin-top: 3px; font-weight: 650; }
+.twin3d-label .variance-label.warn { color: #9b7335; }
+.twin3d-label .variance-label.bad { color: #b83e46; }
+.twin3d-label .variance-label.ok { color: #2f7d4f; }
+.twin3d-status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); font-size: 12px; z-index: 1; }
+.twin3d-reset { position: absolute; right: 12px; bottom: 12px; z-index: 4; }
+.twin3d-hint { position: absolute; left: 12px; bottom: 12px; z-index: 4; font-size: 10px; color: var(--text-3); background: #ffffffc4; padding: 4px 8px; border-radius: 5px; pointer-events: none; }
