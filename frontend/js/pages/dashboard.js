@@ -19,6 +19,7 @@ import { navigate } from "../core/router.js";
 import { refreshBadges } from "../core/shell.js";
 import { can, currentMonth, defaultStationId, state, today } from "../core/state.js";
 import { modelFor } from "../core/station-models.js";
+import { photoTwinMarkup } from "../core/twin-photo.js";
 import { mountStation3D, webglAvailable } from "../core/twin3d.js";
 import { bindHotspotClicks, loadTankMovement, loadTankStatus, mobileAssetsMarkup, pumpDetailModal, pumpHotspot, receiptDetailModal, receiptHotspot, renderOverflowInto, signedNumber, splitStationForIllustration, stationScene, tankDetailModal, tankHotspot, tankInteriorOverlay } from "../core/twin.js";
 import { fillTable, infoModal, tableError, tableLoading, toast, toastError } from "../core/ui.js";
@@ -141,6 +142,28 @@ function renderSwitcher() {
 /* ------------------------------------------------------------------ Twin */
 
 let twin3d = null;
+/** "photo" or "3d" — remembered while the page is open. */
+let twinView = "photo";
+
+function renderTwinTabs(config, onChange) {
+  const tabs = $("#twinTabs");
+  const views = [];
+  if (config?.photo) views.push(["photo", "Station photo"]);
+  if (config?.model && webglAvailable()) views.push(["3d", "3D model"]);
+  if (views.length < 2) {
+    setHtml(tabs, html`<span class="tab active">Station twin</span>`);
+    return views[0]?.[0] ?? null;
+  }
+  const active = views.some(([v]) => v === twinView) ? twinView : views[0][0];
+  setHtml(tabs, html`${views.map(([v, label]) => html`<button type="button" class="tab ${v === active ? "active" : ""}" data-twin-view="${v}" aria-pressed="${v === active}">${label}</button>`)}`);
+  tabs.onclick = (e) => {
+    const btn = e.target.closest("[data-twin-view]");
+    if (!btn || btn.dataset.twinView === twinView) return;
+    twinView = btn.dataset.twinView;
+    onChange();
+  };
+  return active;
+}
 
 function destroyTwin3d() {
   twin3d?.destroy();
@@ -154,7 +177,7 @@ async function renderTwin(shownPumps, tanksByProduct, dsrDay, receipt) {
   const tankBlocks = ["PMS", "AGO"].map((code) => tankHotspot(code, tanksByProduct.get(code)));
   const tankGraphics = tankInteriorOverlay(tanksByProduct.get("PMS"), tanksByProduct.get("AGO"));
 
-  $("#twinCanvasWrap").classList.remove("is-3d");
+  $("#twinCanvasWrap").classList.remove("is-3d", "is-photo");
   setHtml(
     $("#twinCanvas"),
     html`${stationScene("Illustrative station cutaway showing tanker receiving, fuel dispensers and underground tanks")}${tankGraphics}${receiptHotspot(receipt)}${pumpBlocks}${tankBlocks}`,
@@ -167,6 +190,7 @@ async function renderTwin(shownPumps, tanksByProduct, dsrDay, receipt) {
 function renderTwin3d(config, layout, tanksById, tanksByProduct, dsrDay, receipt, fallback) {
   destroyTwin3d();
   const pumpReadings = dsrDay?.readings ?? [];
+  $("#twinCanvasWrap").classList.remove("is-photo");
   $("#twinCanvasWrap").classList.add("is-3d");
   setHtml($("#twinCanvas"), "");
   twin3d = mountStation3D($("#twinCanvas"), {
@@ -177,6 +201,16 @@ function renderTwin3d(config, layout, tanksById, tanksByProduct, dsrDay, receipt
     readings: pumpReadings,
     onError: fallback,
   });
+  setHtml($("#twinMobileAssets"), mobileAssetsMarkup(layout.shownPumps, tanksByProduct, pumpReadings, receipt));
+}
+
+function renderTwinPhoto(config, layout, tanksById, tanksByProduct, dsrDay, receipt, station) {
+  destroyTwin3d();
+  const pumpReadings = dsrDay?.readings ?? [];
+  const wrap = $("#twinCanvasWrap");
+  wrap.classList.remove("is-3d");
+  wrap.classList.add("is-photo");
+  setHtml($("#twinCanvas"), photoTwinMarkup(config, { pumps: layout.shownPumps, tanks: layout.shownTanks, tankRows: tanksById, readings: pumpReadings, stationName: station.name }));
   setHtml($("#twinMobileAssets"), mobileAssetsMarkup(layout.shownPumps, tanksByProduct, pumpReadings, receipt));
 }
 
@@ -272,7 +306,8 @@ async function loadTwin() {
   $("#twinStationSub").textContent = `Station overview · ${station.code}`;
   renderSwitcher();
 
-  const modelConfig = webglAvailable() ? modelFor(station) : null;
+  const stationConfig = modelFor(station);
+  const modelConfig = stationConfig && (stationConfig.photo || webglAvailable()) ? stationConfig : null;
   const layout = modelConfig ? split3d(stationId) : splitStationForIllustration(stationId);
   const { shownPumps, overflowPumps, shownTanks, overflowTanks } = layout;
   const loadingFor = stationId;
@@ -300,12 +335,27 @@ async function loadTwin() {
   if (modelConfig) {
     const fallback = () => {
       if (loadingFor !== stationId) return;
+      if (modelConfig.photo) {
+        // 3D failed: drop to the photo and stop offering the 3D tab for now.
+        twinView = "photo";
+        destroyTwin3d();
+        renderTwinPhoto(modelConfig, layout, tanksById, tanksByProduct, dsrDay, receipt, station);
+        setHtml($("#twinTabs"), html`<span class="tab active">Station photo</span>`);
+        return;
+      }
+      renderTwinTabs(null);
       const flat = splitStationForIllustration(stationId);
       renderTwin(flat.shownPumps, tanksByProduct, dsrDay, receipt);
       renderOverflow(flat.overflowPumps, flat.overflowTanks, tanksById, dsrDay);
     };
-    renderTwin3d(modelConfig, layout, tanksById, tanksByProduct, dsrDay, receipt, fallback);
+    const draw = () => {
+      const view = renderTwinTabs(modelConfig, draw);
+      if (view === "photo") renderTwinPhoto(modelConfig, layout, tanksById, tanksByProduct, dsrDay, receipt, station);
+      else renderTwin3d(modelConfig, layout, tanksById, tanksByProduct, dsrDay, receipt, fallback);
+    };
+    draw();
   } else {
+    renderTwinTabs(null);
     await renderTwin(shownPumps, tanksByProduct, dsrDay, receipt);
   }
   renderOverflow(overflowPumps, overflowTanks, tanksById, dsrDay);

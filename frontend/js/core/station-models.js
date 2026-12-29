@@ -8,6 +8,12 @@
  *      illustration.
  *
  * Fields:
+ *   photo       optional realistic picture of the station (same 16:9-ish
+ *               framing as the generic illustration). When present it's the
+ *               default view and the 3D model becomes a second tab.
+ *   photoPumps  where each dispenser sits in the photo, in % of the image
+ *               (x = centre, y = top of the dispenser sign), left to right.
+ *               lift raises a label so neighbouring labels don't collide.
  *   model       path to the .glb, served from the frontend folder
  *   upAxis      "z" for models exported Z-up (trimesh, Blender default export
  *               off), "y" otherwise
@@ -24,6 +30,13 @@
 export const STATION_MODELS = [
   {
     keys: ["sh fari yola", "yola"],
+    photo: "/assets/stations/sh-fari-yola.jpg",
+    photoPumps: [
+      { x: 15.8, y: 60 },
+      { x: 39.4, y: 63.5, lift: 14 },
+      { x: 48.4, y: 61 },
+      { x: 67, y: 62.5 },
+    ],
     model: "/assets/models/sh-fari-yola.glb",
     upAxis: "z",
     dispensers: /^part_\d+_Fuel_dispenser_(\d+)-(\d+)$/,
